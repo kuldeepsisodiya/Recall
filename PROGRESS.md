@@ -40,7 +40,6 @@ None yet.
 | First sentence of text, Claude, lab | 1.2 to 2.1 s, median 1.6 s (5 questions) | 2026-12-23 |
 | First sentence of text, Codex, lab | default model 3.7 to 6.0 s, median 4.2 s; gpt-6.2-sol median 2.9 s; gpt-6-luna median 3.3 s; all vary widely | 2026-12-23 |
 | Retrieval, `recall-lab eval`, 30 questions | first result right 26, top five 30 | 2026-12-23 |
-
 | Voice question to first audio, Codex, in app | 4.4 s and 2.8 s | 2026-12-23 |
 | Word hints from the PDF for speech recognition | no change on 12 synthetic clips (6 clean, 6 noisy) | 2026-12-23 |
 
