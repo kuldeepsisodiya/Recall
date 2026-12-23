@@ -52,6 +52,19 @@ import Testing
         await session.end()
     }
 
+    @Test func warmUpOpensOneTutorAndEndClosesIt() async throws {
+        let counter = Counter()
+        let session = LiveSession(provider: CountingProvider(counter: counter), library: nil, transcription: FakeTranscription(),
+                                  voice: FakeVoice(), fallbackVoice: nil, audio: FakeAudio())
+        async let warm: Void = session.warmUp()
+        session.ask("Hi")
+        await warm
+        try await wait { session.messages.last?.role == .tutor }
+        #expect(await counter.opened == 1)
+        await session.end()
+        #expect(await counter.closed == 1)
+    }
+
     @Test func providerFailureIsShown() async throws {
         let session = make(nil, audio: FakeAudio())
         session.ask("Hi")
@@ -119,8 +132,26 @@ private struct FakeProvider: TutorProvider {
     }
 }
 
+private actor Counter {
+    var opened = 0, closed = 0
+    func open() { opened += 1 }
+    func close() { closed += 1 }
+}
+
+private struct CountingProvider: TutorProvider {
+    let id = "counting", displayName = "Counting"
+    let counter: Counter
+    func availability() async -> ProviderAvailability { .available(detail: "") }
+    func openSession(instructions: String) async throws -> any TutorSession {
+        await counter.open()
+        try await Task.sleep(for: .milliseconds(20))
+        return FakeTutor(answer: ["Hello. "], counter: counter)
+    }
+}
+
 private struct FakeTutor: TutorSession {
     var answer: [String]
+    var counter: Counter?
     func send(_ message: String) async -> AsyncThrowingStream<String, any Error> {
         AsyncThrowingStream { continuation in
             answer.forEach { continuation.yield($0) }
@@ -128,7 +159,7 @@ private struct FakeTutor: TutorSession {
         }
     }
     func interrupt() async {}
-    func close() async {}
+    func close() async { await counter?.close() }
 }
 
 private final class FakeTranscription: TranscriptionEngine, @unchecked Sendable {

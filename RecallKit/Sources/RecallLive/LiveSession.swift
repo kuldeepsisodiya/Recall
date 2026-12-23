@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import OSLog
 import RecallAudio
 import RecallCore
 
@@ -58,6 +59,7 @@ public final class LiveSession {
     private let audio: any ConversationAudio
 
     private var tutor: (any TutorSession)?
+    private var opening: Task<any TutorSession, any Error>?
     private var turn = 0
     private var turnTask: Task<Void, Never>?
     private var listenTask: Task<Void, Never>?
@@ -72,6 +74,8 @@ public final class LiveSession {
     private var unheardText: String?
     private var questionEnded: ContinuousClock.Instant?
 
+    /// Timings only. Never log what was said.
+    private static let log = Logger(subsystem: "app.recall.mac", category: "live")
     static let endOfTurnSilence: TimeInterval = 0.9
 
     public init(
@@ -87,6 +91,19 @@ public final class LiveSession {
     }
 
     // MARK: Controls
+
+    /// Starts the tutor early so the first question doesn't wait for it. Failures show up when asking.
+    public func warmUp() async { _ = try? await connectedTutor() }
+
+    private func connectedTutor() async throws -> any TutorSession {
+        if let tutor { return tutor }
+        let task = opening ?? Task { [provider] in try await provider.openSession(instructions: TutorPrompt.instructions) }
+        opening = task
+        defer { if opening == task { opening = nil } }
+        let session = try await task.value
+        if opening == task { tutor = session }
+        return session
+    }
 
     public func ask(_ question: String) {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -147,8 +164,11 @@ public final class LiveSession {
     public func end() async {
         interrupt()
         stopListening()
+        let unfinished = opening
+        opening = nil
         await tutor?.close()
         tutor = nil
+        if let late = try? await unfinished?.value { await late.close() }
     }
 
     private func stopListening() {
@@ -263,8 +283,8 @@ public final class LiveSession {
         do {
             let passages = try await library?.passages(for: question) ?? []
             guard current == turn else { return }
-            if tutor == nil { tutor = try await provider.openSession(instructions: TutorPrompt.instructions) }
-            guard current == turn, let tutor else { return }
+            let tutor = try await connectedTutor()
+            guard current == turn else { return }
             if speaksAnswers, !isAudioRunning {
                 _ = try await audio.start(capturing: false)
                 isAudioRunning = true
@@ -343,7 +363,11 @@ public final class LiveSession {
             if phase != .speaking {
                 phase = .speaking
                 speakingSentence = sentence.id
-                if let questionEnded { lastResponseDelay = .now - questionEnded }
+                if let questionEnded {
+                    let delay = ContinuousClock.now - questionEnded
+                    lastResponseDelay = delay
+                    Self.log.notice("First audio after \(delay / .milliseconds(1), format: .fixed(precision: 0)) ms")
+                }
                 questionEnded = nil
             }
         } catch { problem = error.localizedDescription }

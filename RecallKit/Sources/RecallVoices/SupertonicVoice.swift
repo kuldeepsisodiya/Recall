@@ -17,7 +17,7 @@ public actor SupertonicVoice: VoiceEngine {
     private var model: SupertonicModel?
 
     /// - Parameter steps: Denoising steps. Fewer is faster, more is clearer.
-    public init(folder: URL, voice: String = "F1", steps: Int = 8, speed: Float = 1.05) {
+    public init(folder: URL, voice: String = "F1", steps: Int = 6, speed: Float = 1.05) {
         self.folder = folder
         self.voice = Self.voices.contains(voice) ? voice : "F1"
         self.steps = min(max(steps, 2), 16)

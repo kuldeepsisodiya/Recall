@@ -20,6 +20,15 @@ public actor LibraryIndex {
         public var alreadyIndexed: Bool
     }
 
+    public struct Document: Sendable, Equatable, Identifiable {
+        public var id: String
+        public var title: String
+        public var url: URL
+        public var pageCount: Int
+        /// Pages with searchable text. Fewer than `pageCount` means some are scans or blank.
+        public var searchablePages: Int
+    }
+
     public enum IndexError: LocalizedError, Sendable, Equatable {
         case unreadable, locked, tooLarge
 
@@ -81,6 +90,8 @@ public actor LibraryIndex {
         guard size <= Self.maximumBytes else { throw IndexError.tooLarge }
         let id = try Self.fingerprint(of: url)
         if let pages = try database.read({ try Int.fetchOne($0, sql: "SELECT pageCount FROM document WHERE id = ?", arguments: [id]) }) {
+            // The file may have been moved or renamed since.
+            try database.write { try $0.execute(sql: "UPDATE document SET path = ? WHERE id = ?", arguments: [url.path, id]) }
             return Summary(pages: pages, passages: 0, pagesWithoutText: [], alreadyIndexed: true)
         }
         guard let pdf = PDFDocument(url: url) else { throw IndexError.unreadable }
@@ -126,6 +137,20 @@ public actor LibraryIndex {
         }
         var pages = Set<String>()
         return Array(PassageRanker.rank(candidates, terms: terms).filter { pages.insert("\($0.documentID)#\($0.pageIndex)").inserted }.prefix(limit))
+    }
+
+    public func documents() throws -> [Document] {
+        try database.read { db in
+            try Row.fetchAll(db, sql: """
+                SELECT d.id, d.title, d.path, d.pageCount, COUNT(DISTINCT p.pageIndex)
+                FROM document d LEFT JOIN passage p ON p.documentID = d.id GROUP BY d.id ORDER BY d.title COLLATE NOCASE
+                """).map { Document(id: $0[0], title: $0[1], url: URL(filePath: $0[2]), pageCount: $0[3], searchablePages: $0[4]) }
+        }
+    }
+
+    /// Forgets a document. The file itself isn't touched.
+    public func remove(_ documentID: String) throws {
+        try database.write { try $0.execute(sql: "DELETE FROM document WHERE id = ?", arguments: [documentID]) }
     }
 
     public func location(of documentID: String) throws -> URL? {

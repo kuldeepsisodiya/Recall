@@ -32,6 +32,11 @@ import Testing
         #expect(try await index.search("slope overload kab hota hai").first?.pageIndex == 1)
         #expect(try await index.search("\" OR * NEAR(").isEmpty)
         #expect(try await index.add(url).alreadyIndexed)
+        let document = try #require(try await index.documents().first)
+        #expect(document.pageCount == 3 && document.searchablePages == 2)
+        try await index.remove(document.id)
+        #expect(try await index.documents().isEmpty)
+        #expect(try await index.search("slope overload").isEmpty)
     }
 
     private func makePDF(at url: URL, pages: [String]) throws {
