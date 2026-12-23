@@ -5,7 +5,7 @@ Updated: 2026-12-23
 ## Now
 
 - **Milestone:** M0, in progress. An early app exists ahead of M1, as the user asked.
-- **Next action:** improve recognition of technical words (word hints had no effect, see Checks), then the listening and echo tests with the user. Then shorten first audio further (log: `First audio after`, subsystem `app.recall.mac`).
+- **Next action:** the listening and echo tests with the user. Then shorten first audio further (log: `First audio after`, subsystem `app.recall.mac`).
 - **Blocked on:** nothing for M0. M1 needs the master specification.
 
 ## This milestone
@@ -31,7 +31,7 @@ None yet.
 
 | Check | Result | Date |
 |---|---|---|
-| Package tests | 28 passed | 2026-12-23 |
+| Package tests | 30 passed | 2026-12-23 |
 | App build and launch | Succeeded | 2026-12-23 |
 | One spoken sentence | 0.3 to 0.75 s to generate | 2026-12-23 |
 | Index 1,170 pages | 4.5 s; search about 15 ms | 2026-12-23 |
@@ -42,16 +42,20 @@ None yet.
 | Retrieval, `recall-lab eval`, 30 questions | first result right 26, top five 30 | 2026-12-23 |
 | Voice question to first audio, Codex, in app | 4.4 s and 2.8 s | 2026-12-23 |
 | Word hints from the PDF for speech recognition | no change on 12 synthetic clips (6 clean, 6 noisy) | 2026-12-23 |
+| Misheard terms found by sound alone, `recall-lab heard` | 3 of 6 on new noisy clips; the tutor handles others from the book's word list | 2026-12-23 |
+| Misheard questions with Codex | clear sentences answered on the right term, unclear short ones get "Did you mean…?" (the guess can still be the wrong term) | 2026-12-23 |
 
 ## Decisions
 
+- Recall speaks in simple everyday words, in English and Hindi; the user asked for this (2026-12-23)
+- Spoken questions send the tutor up to 80 common words from the books, besides the passages (2026-12-23)
 - The user chose to keep Codex as the tutor, knowing Claude starts sooner (2026-12-23)
 
 See `ARCHITECTURE.md` and `recall-dev/references/`.
 
 ## Known bugs and limits
 
-- Technical words are misheard in real use: "cavitation" came out as "graduation"
+- Badly misheard short questions ("What is graduation?" for cavitation) get a question back, often naming the wrong term
 - The app can't download the natural voice yet; it was copied into Application Support by hand
 - Page links inside the text fail through accessibility; the source buttons below work
 - Scanned pages aren't searchable (OCR is M2)

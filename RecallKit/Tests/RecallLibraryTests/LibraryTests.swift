@@ -13,6 +13,14 @@ import Testing
         for n in 1...80 { #expect(passages.contains { $0.contains("number \(n) ") }) }
     }
 
+    @Test func findsBookTermsBehindMisheardWords() {
+        let matcher = SoundMatcher(texts: Array(repeating: "Cavitation damages a butterfly valve. The flapper moves near the nozzle.", count: 3))
+        #expect(matcher.matches(in: "kya vitation kya hota hai") == [Soundalike(heard: "vitation", terms: ["cavitation"])])
+        #expect(matcher.matches(in: "What is a flap nozzle?").first?.terms == ["flapper"])
+        #expect(matcher.matches(in: "butterflowery valve kaise kaam karta hai").map(\.terms) == [["butterfly"]])
+        #expect(matcher.matches(in: "Cavitation ko kaise rokte hain?").isEmpty)
+    }
+
     @Test func repairsHyphenation() { #expect(PageChunker.normalize("quanti-\nzation noise") == "quantization noise") }
 
     @Test func hinglishQuestionKeepsOnlyTechnicalTerms() {

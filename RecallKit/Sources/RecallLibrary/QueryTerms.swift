@@ -12,6 +12,8 @@ public enum QueryTerms {
         dono fark antar dekho accha phir kitna kitni kitne liye wala wali hona chahiye tha thi the raha rahi
         """.split(whereSeparator: \.isWhitespace).map(String.init))
 
+    static func isIgnored(_ word: String) -> Bool { ignored.contains(word) }
+
     public static func extract(from question: String) -> [String] {
         var seen = Set<String>()
         return question.lowercased()

@@ -206,6 +206,7 @@ final class AppModel {
 private struct LibrarySearch: PassageFinding {
     let index: LibraryIndex
     func passages(for question: String) async throws -> [SourcePassage] { try await index.search(question) }
+    func spokenHints(for question: String) async throws -> SpokenHints { try await index.spokenHints(for: question) }
 }
 
 extension LiveSession {

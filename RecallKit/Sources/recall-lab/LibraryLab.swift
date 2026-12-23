@@ -35,4 +35,23 @@ enum LibraryLab {
         }
         print("first result right: \(first)/\(total), in top five: \(topFive)/\(total)")
     }
+
+    /// recall-lab heard <pdf> <tsv>: each line is "book term, or -<TAB>what the recogniser wrote". Runs only on this Mac.
+    static func heard(pdf: String, lines: String) async throws {
+        let index = try LibraryIndex(url: nil)
+        try await index.add(URL(filePath: pdf))
+        var found = 0, wanted = 0, extra = 0, clean = 0
+        for line in try String(contentsOfFile: lines, encoding: .utf8).split(separator: "\n") {
+            let parts = line.split(separator: "\t", maxSplits: 1).map(String.init)
+            guard parts.count == 2 else { continue }
+            let matches = try await index.spokenHints(for: parts[1]).soundalikes
+            let isRight = matches.contains { $0.terms.contains(parts[0]) }
+            if parts[0] == "-" { clean += 1; extra += matches.isEmpty ? 0 : 1 } else { wanted += 1; found += isRight ? 1 : 0 }
+            if parts[0] != "-" || !matches.isEmpty {
+                print(parts[0] == "-" ? "extra" : isRight ? "found" : "MISSED", parts[0], "|", parts[1], "|",
+                      matches.map { "\($0.heard)→\($0.terms.joined(separator: "/"))" }.joined(separator: ", "))
+            }
+        }
+        print("misheard terms found: \(found)/\(wanted), clean questions with a needless suggestion: \(extra)/\(clean)")
+    }
 }

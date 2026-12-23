@@ -44,6 +44,7 @@ public actor LibraryIndex {
     private static let maximumBytes = 1_000_000_000
     private static let maximumPages = 10_000
     private let database: DatabaseQueue
+    private var matcher: SoundMatcher?
 
     /// Pass nil for an in-memory index.
     public init(url: URL?) throws {
@@ -112,6 +113,7 @@ public actor LibraryIndex {
             if index.isMultiple(of: 10) { progress?(Progress(title: title, page: index + 1, pageCount: pdf.pageCount)) }
         }
         summary.passages = rows.count
+        matcher = nil
         try database.write { db in
             try db.execute(sql: "INSERT INTO document VALUES (?, ?, ?, ?, ?)",
                            arguments: [id, title, url.path, pdf.pageCount, Date().timeIntervalSince1970])
@@ -139,6 +141,12 @@ public actor LibraryIndex {
         return Array(PassageRanker.rank(candidates, terms: terms).filter { pages.insert("\($0.documentID)#\($0.pageIndex)").inserted }.prefix(limit))
     }
 
+    public func spokenHints(for question: String) throws -> SpokenHints {
+        let current = try matcher ?? SoundMatcher(texts: database.read { try String.fetchAll($0, sql: "SELECT text FROM passage") })
+        matcher = current
+        return current.hints(for: question)
+    }
+
     public func documents() throws -> [Document] {
         try database.read { db in
             try Row.fetchAll(db, sql: """
@@ -150,6 +158,7 @@ public actor LibraryIndex {
 
     /// Forgets a document. The file itself isn't touched.
     public func remove(_ documentID: String) throws {
+        matcher = nil
         try database.write { try $0.execute(sql: "DELETE FROM document WHERE id = ?", arguments: [documentID]) }
     }
 

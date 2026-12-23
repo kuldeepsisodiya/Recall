@@ -8,6 +8,12 @@ import RecallLibrary
 /// Finds passages for a question.
 public protocol PassageFinding: Sendable {
     func passages(for question: String) async throws -> [SourcePassage]
+    /// Help with technical words the microphone misheard.
+    func spokenHints(for question: String) async throws -> SpokenHints
+}
+
+public extension PassageFinding {
+    func spokenHints(for question: String) async throws -> SpokenHints { SpokenHints() }
 }
 
 public struct LiveMessage: Identifiable, Sendable, Equatable {
@@ -110,7 +116,8 @@ public final class LiveSession {
         return session
     }
 
-    public func ask(_ question: String) {
+    /// - Parameter spoken: The question came through the microphone, so technical words may be misheard.
+    public func ask(_ question: String, spoken: Bool = false) {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !question.isEmpty else { return }
         interrupt()
@@ -120,7 +127,7 @@ public final class LiveSession {
         messages.append(LiveMessage(id: UUID(), role: .student, sentences: [.init(id: 0, text: question)]))
         phase = .thinking
         questionEnded = .now
-        turnTask = Task { await run(question, turn: current) }
+        turnTask = Task { await run(question, spoken: spoken, turn: current) }
     }
 
     /// Stops the current answer at once. The conversation continues from what was heard.
@@ -258,7 +265,7 @@ public final class LiveSession {
         guard !Task.isCancelled, isMicrophoneOn else { return }
         partialSpeech = ""
         let question = final.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !question.isEmpty, !isEcho(question) { ask(question) }
+        if !question.isEmpty, !isEcho(question) { ask(question, spoken: true) }
     }
 
     /// Terms from the current topic help recognition with technical words.
@@ -284,9 +291,11 @@ public final class LiveSession {
 
     // MARK: Answering
 
-    private func run(_ question: String, turn current: Int) async {
+    private func run(_ question: String, spoken: Bool, turn current: Int) async {
         do {
-            let passages = try await library?.passages(for: searchText(for: question)) ?? []
+            let hints = spoken ? try await library?.spokenHints(for: question) : nil
+            let search = ([searchText(for: question)] + (hints?.soundalikes.flatMap(\.terms) ?? [])).joined(separator: " ")
+            let passages = try await library?.passages(for: search) ?? []
             guard current == turn else { return }
             mark("search")
             let tutor = try await connectedTutor()
@@ -296,7 +305,7 @@ public final class LiveSession {
             await stopping?.value
             guard current == turn else { return }
             if speaksAnswers { startPlayback() }
-            let prompt = TutorPrompt.message(question: question, passages: passages, unheard: unheardText)
+            let prompt = TutorPrompt.message(question: question, passages: passages, unheard: unheardText, spoken: hints)
             unheardText = nil
             answerComplete = false
             messages.append(LiveMessage(id: UUID(), role: .tutor, sentences: [], sources: passages))
