@@ -14,17 +14,20 @@ public protocol ConversationAudio: AnyObject {
     func setPlaybackVolume(_ volume: Float)
 }
 
-/// One engine handles both directions so Apple's echo cancellation knows what is being played.
+/// On speakers one engine handles both directions, so Apple's echo cancellation knows what is being played.
+/// On headphones the microphone gets its own engine: an engine has one device setting, and choosing the
+/// Mac's microphone would also move playback to it.
 @MainActor
 public final class VoiceAudio: ConversationAudio {
     private var engine = AVAudioEngine()
     private var player = AVAudioPlayerNode()
+    private var capture: AVAudioEngine?
     private var playerFormat: AVAudioFormat?
     private var microphone: AsyncStream<AudioChunk>.Continuation?
     private var capturing = false
     private var running = false
     private var generation = 0
-    private var observer: (any NSObjectProtocol)?
+    private var observers: [any NSObjectProtocol] = []
     public private(set) var route = AudioRoute.current()
 
     public init() {}
@@ -48,10 +51,9 @@ public final class VoiceAudio: ConversationAudio {
     }
 
     public func stop() {
-        let wasRunning = running
         running = false
         generation += 1
-        tearDown(wasRunning: wasRunning)
+        tearDown()
         microphone?.finish()
         microphone = nil
     }
@@ -90,13 +92,16 @@ public final class VoiceAudio: ConversationAudio {
         }
         engine = parts.engine
         player = parts.player
+        capture = parts.capture
         route = parts.route
         playerFormat = nil
         running = true
 
         // Fires when headphones connect or disconnect; the engine has already stopped by then.
-        observer = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.recover() }
+        observers = [parts.engine, parts.capture].compactMap(\.self).map { source in
+            NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: source, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.recover() }
+            }
         }
     }
 
@@ -104,11 +109,13 @@ public final class VoiceAudio: ConversationAudio {
     private struct Parts: @unchecked Sendable {
         let engine: AVAudioEngine
         let player: AVAudioPlayerNode
+        /// The engine with the microphone tap: `engine` itself on speakers, a separate one on headphones.
+        let capture: AVAudioEngine?
         let route: AudioRoute
-        let capturing: Bool
 
         func shutDown() {
-            if capturing { engine.inputNode.removeTap(onBus: 0) }
+            capture?.inputNode.removeTap(onBus: 0)
+            capture?.stop()
             engine.stop()
         }
     }
@@ -121,30 +128,34 @@ public final class VoiceAudio: ConversationAudio {
         let player = AVAudioPlayerNode()
         engine.attach(player)
 
+        var capture: AVAudioEngine?
         if capturing {
-            let input = engine.inputNode
-            var useFirstChannel = false
-            if route.needsEchoCancellation {
-                do {
-                    try input.setVoiceProcessingEnabled(true)
-                    input.voiceProcessingOtherAudioDuckingConfiguration = .init(enableAdvancedDucking: false, duckingLevel: .min)
-                    // Voice processing adds reference channels after the cleaned-up first one.
-                    useFirstChannel = true
-                } catch {
-                    // Without echo cancellation the conversation still works on headphones or by interrupting manually.
-                }
+            // Without echo cancellation the conversation still works by interrupting manually.
+            let cancelsEcho = route.needsEchoCancellation && (try? engine.inputNode.setVoiceProcessingEnabled(true)) != nil
+            let source = cancelsEcho ? engine : AVAudioEngine()
+            let input = source.inputNode
+            if cancelsEcho {
+                input.voiceProcessingOtherAudioDuckingConfiguration = .init(enableAdvancedDucking: false, duckingLevel: .min)
             } else if var device = route.preferredInput, let unit = input.audioUnit {
                 AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
                                      &device, UInt32(MemoryLayout<AudioDeviceID>.size))
             }
-            let format = input.outputFormat(forBus: 0)
+            // The device's own format; the node's output format can still describe the previous device.
+            let format = cancelsEcho ? input.outputFormat(forBus: 0) : input.inputFormat(forBus: 0)
             guard format.sampleRate > 0, format.channelCount > 0 else { throw SpeechError.noInputDevice }
-            installTap(on: input, format: format, firstChannelOnly: useFirstChannel, output: microphone)
+            // Voice processing adds reference channels after the cleaned-up first one.
+            installTap(on: input, format: format, firstChannelOnly: cancelsEcho, output: microphone)
+            capture = source
         }
         engine.connect(engine.mainMixerNode, to: engine.outputNode, format: nil)
         engine.prepare()
         try engine.start()
-        return Parts(engine: engine, player: player, route: route, capturing: capturing)
+        let parts = Parts(engine: engine, player: player, capture: capture, route: route)
+        if let capture, capture !== engine {
+            capture.prepare()
+            do { try capture.start() } catch { parts.shutDown(); throw error }
+        }
+        return parts
     }
 
     /// The tap block runs on an audio thread, so it must be created outside the main actor.
@@ -157,18 +168,19 @@ public final class VoiceAudio: ConversationAudio {
     }
 
     private func recover() {
-        guard running, !engine.isRunning || route != AudioRoute.current() else { return }
-        let wasRunning = running
+        guard running, !engine.isRunning || capture?.isRunning == false || route != AudioRoute.current() else { return }
         running = false
         generation += 1
-        tearDown(wasRunning: wasRunning)
+        tearDown()
         Task { do { try await configure() } catch is CancellationError {} catch { stop() } }
     }
 
-    private func tearDown(wasRunning: Bool) {
-        if let observer { NotificationCenter.default.removeObserver(observer) }
-        observer = nil
-        if capturing, wasRunning { engine.inputNode.removeTap(onBus: 0) }
+    private func tearDown() {
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
+        capture?.inputNode.removeTap(onBus: 0)
+        capture?.stop()
+        capture = nil
         player.stop()
         engine.stop()
     }
