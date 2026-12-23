@@ -5,7 +5,7 @@ Updated: 2026-12-23
 ## Now
 
 - **Milestone:** M0, in progress. An early app exists ahead of M1, as the user asked.
-- **Next action:** microphone, echo and listening test with the user. Then shorten first audio further (log: `First audio after`, subsystem `app.recall.mac`).
+- **Next action:** improve recognition of technical words (word hints had no effect, see Checks), then the listening and echo tests with the user. Then shorten first audio further (log: `First audio after`, subsystem `app.recall.mac`).
 - **Blocked on:** nothing for M0. M1 needs the master specification.
 
 ## This milestone
@@ -18,7 +18,8 @@ Updated: 2026-12-23
 - [ ] Question to first audio: median under 2.5 s. Claude is close at about 2.9 s; Codex alone needs about 4.2 s to its first sentence
 - [x] Retrieval: right page in top 5 for 30 of 30 questions on the user's EC504(C) answers PDF (one 47-page file; questions and expected pages written by the developer)
 - [ ] Retrieval on a large textbook: "Huffman coding" and QPSK error probability still rank poorly in Proakis
-- [ ] Microphone, echo, interruption by voice, and AirPods
+- [x] Microphone in the app with Bluetooth output and the Mac's microphone; talking over an answer stops it
+- [ ] Microphone on the Mac's speakers (echo cancellation), wired headphones, and device changes mid-conversation
 - [ ] User's listening test (30 sentences) and 40 recorded phrases
 - [ ] Full voice loop under 6 GB, measured with the microphone on
 
@@ -40,12 +41,18 @@ None yet.
 | First sentence of text, Codex, lab | default model 3.7 to 6.0 s, median 4.2 s; gpt-6.2-sol median 2.9 s; gpt-6-luna median 3.3 s; all vary widely | 2026-12-23 |
 | Retrieval, `recall-lab eval`, 30 questions | first result right 26, top five 30 | 2026-12-23 |
 
+| Voice question to first audio, Codex, in app | 4.4 s and 2.8 s | 2026-12-23 |
+| Word hints from the PDF for speech recognition | no change on 12 synthetic clips (6 clean, 6 noisy) | 2026-12-23 |
+
 ## Decisions
+
+- The user chose to keep Codex as the tutor, knowing Claude starts sooner (2026-12-23)
 
 See `ARCHITECTURE.md` and `recall-dev/references/`.
 
 ## Known bugs and limits
 
+- Technical words are misheard in real use: "cavitation" came out as "graduation"
 - The app can't download the natural voice yet; it was copied into Application Support by hand
 - Page links inside the text fail through accessibility; the source buttons below work
 - Scanned pages aren't searchable (OCR is M2)
