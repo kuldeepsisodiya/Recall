@@ -33,10 +33,11 @@ struct LiveView: View {
 private struct ConversationView: View {
     @Environment(AppModel.self) private var model
     let session: LiveSession
+    @State private var position = ScrollPosition(edge: .bottom)
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 24) {
                 ForEach(session.messages) { message in
                     MessageView(message: message, speaking: message.id == session.messages.last?.id ? session.speakingSentence : nil)
                 }
@@ -53,7 +54,10 @@ private struct ConversationView: View {
             .padding(.vertical, 24)
             .frame(maxWidth: .infinity)
         }
+        .scrollPosition($position)
         .defaultScrollAnchor(.bottom, for: .sizeChanges)
+        .onChange(of: session.messages.count) { position.scrollTo(edge: .bottom) }
+        .onChange(of: session.messages.last?.sentences.count) { position.scrollTo(edge: .bottom) }
         .overlay { if session.messages.isEmpty, session.partialSpeech.isEmpty, session.problem == nil { ReadyView() } }
         .safeAreaInset(edge: .bottom) { ControlBar(session: session) }
         .environment(\.openURL, OpenURLAction { url in

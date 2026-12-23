@@ -52,6 +52,18 @@ import Testing
         await session.end()
     }
 
+    @Test func slowHeadphonesDontDelayTheAnswer() async throws {
+        let audio = FakeAudio()
+        audio.startDelay = .milliseconds(400)
+        let session = make(["One. Two. "], audio: audio)
+        session.ask("Explain")
+        try await wait { session.messages.last?.sentences.count == 2 }
+        #expect(audio.playing.isEmpty, "The text should arrive before the headphones are ready")
+        try await wait { audio.playing.count == 2 }
+        audio.finishAll()
+        #expect(session.phase == .idle)
+    }
+
     @Test func warmUpOpensOneTutorAndEndClosesIt() async throws {
         let counter = Counter()
         let session = LiveSession(provider: CountingProvider(counter: counter), library: nil, transcription: FakeTranscription(),
@@ -95,9 +107,11 @@ private final class FakeAudio: ConversationAudio {
     var playing: [@MainActor @Sendable () -> Void] = []
     var finished = 0
     var stopCount = 0
+    var startDelay = Duration.zero
     private var microphone: AsyncStream<AudioChunk>.Continuation?
 
     func start(capturing: Bool) async throws -> AsyncStream<AudioChunk> {
+        try await Task.sleep(for: startDelay)
         let (stream, continuation) = AsyncStream.makeStream(of: AudioChunk.self)
         microphone = continuation
         return stream

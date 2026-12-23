@@ -68,11 +68,15 @@ public final class LiveSession {
     private var utteranceHasSpeech = false
     private var activity = SpeechActivity()
     private var isAudioRunning = false
+    private var audioStart: Task<Void, any Error>?
+    private var audioIdle: Task<Void, Never>?
+    private var stopping: Task<Void, Never>?
     private var isDucked = false
     private var queuedSentences = 0
     private var answerComplete = false
     private var unheardText: String?
-    private var questionEnded: ContinuousClock.Instant?
+    private var questionEnded: ContinuousClock.Instant? { didSet { stages = [] } }
+    private var stages: Set<String> = []
 
     /// Timings only. Never log what was said.
     private static let log = Logger(subsystem: "app.recall.mac", category: "live")
@@ -134,7 +138,7 @@ public final class LiveSession {
         }
         phase = isMicrophoneOn ? .listening : .idle
         let tutor = tutor
-        Task { await tutor?.interrupt() }
+        stopping = Task { await tutor?.interrupt() }
     }
 
     public func setMicrophone(on: Bool) async {
@@ -144,6 +148,7 @@ public final class LiveSession {
                 guard await transcription.supports(language) else { throw SpeechError.languageUnavailable(language) }
                 try await transcription.prepare(language)
                 interrupt()
+                audioIdle?.cancel()
                 let stream = try await audio.start(capturing: true)
                 isAudioRunning = true
                 isMicrophoneOn = true
@@ -178,8 +183,7 @@ public final class LiveSession {
         discardUtterance()
         inputLevel = 0
         if phase == .speaking || phase == .thinking { interrupt() }
-        audio.stop()
-        isAudioRunning = false
+        stopAudio()
         phase = .idle
     }
 
@@ -283,14 +287,14 @@ public final class LiveSession {
         do {
             let passages = try await library?.passages(for: question) ?? []
             guard current == turn else { return }
+            mark("search")
             let tutor = try await connectedTutor()
             guard current == turn else { return }
-            if speaksAnswers, !isAudioRunning {
-                _ = try await audio.start(capturing: false)
-                isAudioRunning = true
-            }
+            mark("tutor")
+            // The previous answer must be fully stopped, or the stop could hit this question.
+            await stopping?.value
             guard current == turn else { return }
-
+            if speaksAnswers { startPlayback() }
             let prompt = TutorPrompt.message(question: question, passages: passages, unheard: unheardText)
             unheardText = nil
             answerComplete = false
@@ -306,6 +310,7 @@ public final class LiveSession {
             var splitter = SentenceSplitter()
             for try await text in await tutor.send(prompt) {
                 guard current == turn else { speaker.cancel(); return }
+                mark("text")
                 for sentence in splitter.append(text) { add(sentence, sources: passages.count, to: queue) }
             }
             guard current == turn else { speaker.cancel(); return }
@@ -343,11 +348,32 @@ public final class LiveSession {
         }
         let sentence = LiveMessage.Sentence(id: messages[last].sentences.count, text: text, citations: output.citations.map { $0 - 1 })
         messages[last].sentences.append(sentence)
+        mark("sentence")
         if speaksAnswers { queue.yield(sentence) }
     }
 
+    /// Wakes the output device while the tutor is already working on the answer.
+    private func startPlayback() {
+        audioIdle?.cancel()
+        guard !isAudioRunning, audioStart == nil else { return }
+        audioStart = Task {
+            defer { audioStart = nil }
+            _ = try await audio.start(capturing: false)
+            isAudioRunning = true
+            mark("audio")
+        }
+    }
+
+    private func stopAudio() {
+        audioIdle?.cancel()
+        audioStart?.cancel()
+        audioStart = nil
+        audio.stop()
+        isAudioRunning = false
+    }
+
     private func speak(_ sentence: LiveMessage.Sentence, turn current: Int) async {
-        guard current == turn, !Task.isCancelled, isAudioRunning else { return }
+        guard current == turn, !Task.isCancelled else { return }
         var result: AudioChunk?
         for engine in [voice, fallbackVoice].compactMap({ $0 }) where result == nil {
             result = try? await engine.synthesize(sentence.text, language: language)
@@ -358,6 +384,8 @@ public final class LiveSession {
             return
         }
         do {
+            try await audioStart?.value
+            guard current == turn, isAudioRunning else { return }
             try audio.play(result) { [weak self] in self?.heard(sentence.id, turn: current) }
             queuedSentences += 1
             if phase != .speaking {
@@ -370,7 +398,7 @@ public final class LiveSession {
                 }
                 questionEnded = nil
             }
-        } catch { problem = error.localizedDescription }
+        } catch is CancellationError {} catch { problem = error.localizedDescription }
     }
 
     private func heard(_ id: LiveMessage.Sentence.ID, turn current: Int) {
@@ -381,14 +409,23 @@ public final class LiveSession {
         finishIfDone()
     }
 
+    /// Logs when a stage of the current answer is first reached.
+    private func mark(_ stage: String) {
+        guard let questionEnded, !stages.contains(stage) else { return }
+        stages.insert(stage)
+        Self.log.info("\(stage, privacy: .public) at \((.now - questionEnded) / .milliseconds(1), format: .fixed(precision: 0)) ms")
+    }
+
     private func finishIfDone() {
         guard answerComplete, queuedSentences <= 0 else { return }
         queuedSentences = 0
         speakingSentence = nil
         phase = isMicrophoneOn ? .listening : .idle
-        if !isMicrophoneOn, isAudioRunning {
-            audio.stop()
-            isAudioRunning = false
+        guard !isMicrophoneOn, isAudioRunning else { return }
+        // Stay ready for a follow-up, then release the output device.
+        audioIdle = Task {
+            try? await Task.sleep(for: .seconds(60))
+            if !Task.isCancelled, phase == .idle, !isMicrophoneOn { stopAudio() }
         }
     }
 }

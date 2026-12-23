@@ -31,6 +31,8 @@ public struct ClaudeCodeProvider: TutorProvider {
             "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
             "--include-partial-messages", "--tools", "", "--strict-mcp-config", "--setting-sources", "",
             "--no-session-persistence", "--system-prompt", instructions,
+            // Long thinking before the first word breaks the rhythm of a spoken conversation.
+            "--effort", "low",
         ]
         if let model { arguments += ["--model", model] }
         return arguments

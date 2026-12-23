@@ -43,7 +43,7 @@ public final class VoiceAudio: ConversationAudio {
         let (stream, continuation) = AsyncStream.makeStream(of: AudioChunk.self, bufferingPolicy: .bufferingNewest(200))
         microphone = continuation
         self.capturing = capturing
-        do { try configure() } catch { stop(); throw error }
+        do { try await configure() } catch is CancellationError { throw CancellationError() } catch { stop(); throw error }
         return stream
     }
 
@@ -79,7 +79,8 @@ public final class VoiceAudio: ConversationAudio {
 
     public func setPlaybackVolume(_ volume: Float) { player.volume = volume }
 
-    private func configure() throws {
+    private func configure() async throws {
+        let current = generation
         route = AudioRoute.current()
         engine = AVAudioEngine()
         player = AVAudioPlayerNode()
@@ -108,7 +109,9 @@ public final class VoiceAudio: ConversationAudio {
         }
         engine.connect(engine.mainMixerNode, to: engine.outputNode, format: nil)
         engine.prepare()
-        try engine.start()
+        try await Self.start(engine)
+        // Someone stopped or restarted audio while the device was waking up.
+        guard current == generation else { throw CancellationError() }
         running = true
 
         // Fires when headphones connect or disconnect; the engine has already stopped by then.
@@ -116,6 +119,10 @@ public final class VoiceAudio: ConversationAudio {
             MainActor.assumeIsolated { self?.recover() }
         }
     }
+
+    /// Bluetooth headphones can take seconds to wake, so this must not block the main thread.
+    @concurrent
+    private nonisolated static func start(_ engine: AVAudioEngine) async throws { try engine.start() }
 
     /// The tap block runs on an audio thread, so it must be created outside the main actor.
     private nonisolated static func installTap(
@@ -128,8 +135,10 @@ public final class VoiceAudio: ConversationAudio {
 
     private func recover() {
         guard running, !engine.isRunning || route != AudioRoute.current() else { return }
+        running = false
+        generation += 1
         tearDown()
-        do { try configure() } catch { stop() }
+        Task { do { try await configure() } catch is CancellationError {} catch { stop() } }
     }
 
     private func tearDown() {
