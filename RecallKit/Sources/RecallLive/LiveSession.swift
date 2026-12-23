@@ -3,6 +3,7 @@ import Observation
 import OSLog
 import RecallAudio
 import RecallCore
+import RecallLibrary
 
 /// Finds passages for a question.
 public protocol PassageFinding: Sendable {
@@ -285,7 +286,7 @@ public final class LiveSession {
 
     private func run(_ question: String, turn current: Int) async {
         do {
-            let passages = try await library?.passages(for: question) ?? []
+            let passages = try await library?.passages(for: searchText(for: question)) ?? []
             guard current == turn else { return }
             mark("search")
             let tutor = try await connectedTutor()
@@ -333,6 +334,15 @@ public final class LiveSession {
             answerComplete = true
             finishIfDone()
         }
+    }
+
+    /// "How do I prevent it?" names no topic, so short follow-ups search with the last exchange too.
+    private func searchText(for question: String) -> String {
+        guard QueryTerms.extract(from: question).count < 3 else { return question }
+        let earlier = messages.dropLast()
+        let lastQuestion = earlier.last { $0.role == .student }?.text
+        let tutorQuestion = earlier.last { $0.role == .tutor }?.sentences.last { $0.text.hasSuffix("?") }?.text
+        return [question, lastQuestion, tutorQuestion].compactMap { $0 }.joined(separator: " ")
     }
 
     private func add(_ raw: String, sources: Int, to queue: AsyncStream<LiveMessage.Sentence>.Continuation) {

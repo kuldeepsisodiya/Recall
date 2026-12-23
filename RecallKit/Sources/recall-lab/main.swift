@@ -12,6 +12,10 @@ case "stt" where arguments.count > 2:
     try await SpeechLab.transcribe(locale: arguments[1], files: Array(arguments.dropFirst(2)), vocabulary: vocabulary)
 case "voice" where arguments.count > 2:
     try await SpeechLab.speak(engine: arguments[1], sentences: Array(arguments.dropFirst(2)))
+case "ask" where arguments.count > 2:
+    try await ProviderLab.ask(pdf: arguments[1], questions: Array(arguments.dropFirst(2)))
+case "eval" where arguments.count == 3:
+    try await LibraryLab.evaluate(pdf: arguments[1], questions: arguments[2])
 case "search" where arguments.count > 2:
     try await LibraryLab.run(pdf: arguments[1], questions: Array(arguments.dropFirst(2)))
 default:

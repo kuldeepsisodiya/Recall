@@ -64,6 +64,18 @@ import Testing
         #expect(session.phase == .idle)
     }
 
+    @Test func shortFollowUpSearchesTheCurrentTopic() async throws {
+        let library = RecordingLibrary()
+        let audio = FakeAudio()
+        let session = LiveSession(provider: FakeProvider(answer: ["It damages valves. "]), library: library, transcription: FakeTranscription(),
+                                  voice: FakeVoice(), fallbackVoice: nil, audio: audio)
+        session.ask("Cavitation kya hai?")
+        try await wait { audio.playing.count == 1 }
+        session.ask("Isko rokte kaise hain?")
+        try await wait { audio.playing.count == 2 }
+        #expect(await library.queries == ["Cavitation kya hai?", "Isko rokte kaise hain? Cavitation kya hai?"])
+    }
+
     @Test func warmUpOpensOneTutorAndEndClosesIt() async throws {
         let counter = Counter()
         let session = LiveSession(provider: CountingProvider(counter: counter), library: nil, transcription: FakeTranscription(),
@@ -134,6 +146,11 @@ private struct FakeLibrary: PassageFinding {
     func passages(for question: String) async throws -> [SourcePassage] {
         [SourcePassage(id: 1, documentID: "d", documentTitle: "Book", pageIndex: 0, pageLabel: nil, text: "Nyquist")]
     }
+}
+
+private actor RecordingLibrary: PassageFinding {
+    var queries: [String] = []
+    func passages(for question: String) async throws -> [SourcePassage] { queries.append(question); return [] }
 }
 
 private struct FakeProvider: TutorProvider {

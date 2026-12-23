@@ -1,5 +1,7 @@
 import Foundation
 import RecallCore
+import RecallLibrary
+import RecallLive
 import RecallProviders
 
 enum ProviderLab {
@@ -56,5 +58,27 @@ enum ProviderLab {
         print("  ", reply)
         try? FileManager.default.removeItem(at: planted)
         await session.close()
+    }
+
+    /// recall-lab ask <pdf> <questions...>: the app's search, prompt and tutor without the interface.
+    /// Sends passages from the PDF to Claude.
+    static func ask(pdf: String, questions: [String]) async throws {
+        let index = try LibraryIndex(url: nil)
+        try await index.add(URL(filePath: pdf))
+        let tutor = try await ClaudeCodeProvider().openSession(instructions: TutorPrompt.instructions)
+        try await Task.sleep(for: .seconds(3))
+        for question in questions {
+            let start = ContinuousClock.now
+            let passages = try await index.search(question)
+            var splitter = SentenceSplitter()
+            var firstText: Duration?
+            var firstSentence: Duration?
+            for try await text in await tutor.send(TutorPrompt.message(question: question, passages: passages, unheard: nil)) {
+                if firstText == nil { firstText = .now - start }
+                if !splitter.append(text).isEmpty, firstSentence == nil { firstSentence = .now - start }
+            }
+            print("text", firstText ?? .zero, "| sentence", firstSentence ?? .zero, "|", passages.count, "passages |", question)
+        }
+        await tutor.close()
     }
 }

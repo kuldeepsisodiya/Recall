@@ -31,7 +31,7 @@ final class AppModel {
 
     var section = Section.live
     var source: OpenSource?
-    var isChoosingFolder = false
+    var isAddingBooks = false
     var problem: String?
 
     var language: SpeechLanguage {
@@ -91,8 +91,7 @@ final class AppModel {
         }
         #if DEBUG
         if let path = ProcessInfo.processInfo.environment["RECALL_FOLDER"] {
-            folder = URL(filePath: path)
-            indexFolder()
+            addBooks(from: URL(filePath: path))
         }
         #endif
         await newConversation()
@@ -143,20 +142,24 @@ final class AppModel {
 
     // MARK: Library
 
-    func chooseFolder(_ url: URL) {
+    /// Adds one PDF, or follows a folder of them.
+    func add(_ url: URL) {
+        guard url.hasDirectoryPath || url.pathExtension.lowercased() != "pdf" else { return addBooks(from: url) }
         folder = url
         defaults.set(try? url.bookmarkData(), forKey: "folder")
-        indexFolder()
+        checkFolder()
     }
 
-    func indexFolder() {
-        guard let folder, let index else { return }
+    func checkFolder() { if let folder { addBooks(from: folder) } }
+
+    private func addBooks(from source: URL) {
+        guard let index else { return }
         indexTask?.cancel()
         indexProblems = []
         indexTask = Task { [weak self] in
-            let files = await Self.pdfs(in: folder)
+            let files = source.pathExtension.lowercased() == "pdf" ? [source] : await Self.pdfs(in: source)
             guard let self else { return }
-            if files.isEmpty { indexProblems = ["No PDF files were found in “\(folder.lastPathComponent)”."] }
+            if files.isEmpty { indexProblems = ["No PDF files were found in “\(source.lastPathComponent)”."] }
             for file in files {
                 guard !Task.isCancelled else { return }
                 do {
@@ -181,7 +184,7 @@ final class AppModel {
 
     func open(_ passage: SourcePassage) async {
         guard let url = try? await index?.location(of: passage.documentID), FileManager.default.fileExists(atPath: url.path) else {
-            problem = "“\(passage.documentTitle)” has moved. Choose its folder again to reconnect it."
+            problem = "“\(passage.documentTitle)” has moved. Add it again to reconnect it."
             return
         }
         source = OpenSource(passage: passage, url: url)

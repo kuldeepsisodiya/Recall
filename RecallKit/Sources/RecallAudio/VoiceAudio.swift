@@ -48,9 +48,10 @@ public final class VoiceAudio: ConversationAudio {
     }
 
     public func stop() {
+        let wasRunning = running
         running = false
         generation += 1
-        tearDown()
+        tearDown(wasRunning: wasRunning)
         microphone?.finish()
         microphone = nil
     }
@@ -81,15 +82,48 @@ public final class VoiceAudio: ConversationAudio {
 
     private func configure() async throws {
         let current = generation
-        route = AudioRoute.current()
-        engine = AVAudioEngine()
-        player = AVAudioPlayerNode()
+        let parts = try await Self.build(capturing: capturing, microphone: microphone)
+        // Someone stopped or restarted audio while the device was waking up.
+        guard current == generation else {
+            parts.shutDown()
+            throw CancellationError()
+        }
+        engine = parts.engine
+        player = parts.player
+        route = parts.route
         playerFormat = nil
+        running = true
+
+        // Fires when headphones connect or disconnect; the engine has already stopped by then.
+        observer = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.recover() }
+        }
+    }
+
+    /// A started engine, handed over once to the main actor.
+    private struct Parts: @unchecked Sendable {
+        let engine: AVAudioEngine
+        let player: AVAudioPlayerNode
+        let route: AudioRoute
+        let capturing: Bool
+
+        func shutDown() {
+            if capturing { engine.inputNode.removeTap(onBus: 0) }
+            engine.stop()
+        }
+    }
+
+    /// Bluetooth headphones can take seconds to wake, so none of this may block the main thread.
+    @concurrent
+    private nonisolated static func build(capturing: Bool, microphone: AsyncStream<AudioChunk>.Continuation?) async throws -> Parts {
+        let route = AudioRoute.current()
+        let engine = AVAudioEngine()
+        let player = AVAudioPlayerNode()
         engine.attach(player)
 
-        var useFirstChannel = false
         if capturing {
             let input = engine.inputNode
+            var useFirstChannel = false
             if route.needsEchoCancellation {
                 do {
                     try input.setVoiceProcessingEnabled(true)
@@ -105,24 +139,13 @@ public final class VoiceAudio: ConversationAudio {
             }
             let format = input.outputFormat(forBus: 0)
             guard format.sampleRate > 0, format.channelCount > 0 else { throw SpeechError.noInputDevice }
-            Self.installTap(on: input, format: format, firstChannelOnly: useFirstChannel, output: microphone)
+            installTap(on: input, format: format, firstChannelOnly: useFirstChannel, output: microphone)
         }
         engine.connect(engine.mainMixerNode, to: engine.outputNode, format: nil)
         engine.prepare()
-        try await Self.start(engine)
-        // Someone stopped or restarted audio while the device was waking up.
-        guard current == generation else { throw CancellationError() }
-        running = true
-
-        // Fires when headphones connect or disconnect; the engine has already stopped by then.
-        observer = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.recover() }
-        }
+        try engine.start()
+        return Parts(engine: engine, player: player, route: route, capturing: capturing)
     }
-
-    /// Bluetooth headphones can take seconds to wake, so this must not block the main thread.
-    @concurrent
-    private nonisolated static func start(_ engine: AVAudioEngine) async throws { try engine.start() }
 
     /// The tap block runs on an audio thread, so it must be created outside the main actor.
     private nonisolated static func installTap(
@@ -135,16 +158,17 @@ public final class VoiceAudio: ConversationAudio {
 
     private func recover() {
         guard running, !engine.isRunning || route != AudioRoute.current() else { return }
+        let wasRunning = running
         running = false
         generation += 1
-        tearDown()
+        tearDown(wasRunning: wasRunning)
         Task { do { try await configure() } catch is CancellationError {} catch { stop() } }
     }
 
-    private func tearDown() {
+    private func tearDown(wasRunning: Bool) {
         if let observer { NotificationCenter.default.removeObserver(observer) }
         observer = nil
-        if capturing { engine.inputNode.removeTap(onBus: 0) }
+        if capturing, wasRunning { engine.inputNode.removeTap(onBus: 0) }
         player.stop()
         engine.stop()
     }

@@ -28,7 +28,7 @@ private struct ConversationCommands: Commands {
             Button("New Conversation") { Task { await model.newConversation() } }
                 .keyboardShortcut("n")
                 .disabled(model.session == nil)
-            Button("Choose Textbook Folder…") { model.isChoosingFolder = true }
+            Button("Add Books…") { model.isAddingBooks = true }
                 .keyboardShortcut("o")
         }
         CommandMenu("Conversation") {

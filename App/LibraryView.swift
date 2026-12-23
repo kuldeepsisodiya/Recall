@@ -11,9 +11,9 @@ struct LibraryView: View {
                 ContentUnavailableView {
                     Label("No Textbooks Yet", systemImage: "books.vertical")
                 } description: {
-                    Text("Choose a folder of PDFs. Recall reads them on this Mac and never changes them.")
+                    Text("Add a PDF or a folder of PDFs. Recall reads them on this Mac and never changes them.")
                 } actions: {
-                    Button("Choose Folder…") { model.isChoosingFolder = true }.buttonStyle(.borderedProminent)
+                    Button("Add Books…") { model.isAddingBooks = true }.buttonStyle(.borderedProminent)
                 }
             } else {
                 List {
@@ -51,11 +51,11 @@ struct LibraryView: View {
         .navigationTitle("Library")
         .navigationSubtitle(model.folder?.lastPathComponent ?? "")
         .toolbar {
-            Button("Check for New Books", systemImage: "arrow.clockwise") { model.indexFolder() }
+            Button("Check for New Books", systemImage: "arrow.clockwise") { model.checkFolder() }
                 .disabled(model.folder == nil || model.indexing != nil)
                 .help("Check the folder for new books")
-            Button("Choose Folder", systemImage: "folder.badge.plus") { model.isChoosingFolder = true }
-                .help("Choose a textbook folder")
+            Button("Add Books", systemImage: "plus") { model.isAddingBooks = true }
+                .help("Add a PDF or a folder of PDFs")
         }
         .confirmationDialog("Remove “\(removing?.title ?? "")” from Recall?", isPresented: Binding(
             get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { document in

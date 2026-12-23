@@ -15,6 +15,7 @@ struct LiveView: View {
             }
         }
         .navigationTitle("Live")
+        .navigationSubtitle(model.session == nil ? "" : model.provider.map { "Taught by \($0.displayName)" } ?? "")
         .toolbar {
             ToolbarItem {
                 Button("New Conversation", systemImage: "square.and.pencil") { Task { await model.newConversation() } }
@@ -82,7 +83,7 @@ private struct ReadyView: View {
             Text("What are we learning today?").font(.title2.weight(.semibold))
             if model.documents.isEmpty {
                 Text("Add your textbooks to get answers with page references.").foregroundStyle(.secondary)
-                Button("Choose Textbook Folder…") { model.isChoosingFolder = true }
+                Button("Add Books…") { model.isAddingBooks = true }
             } else {
                 Text("Turn on the microphone and ask in English, Hindi or Hinglish.").foregroundStyle(.secondary)
             }

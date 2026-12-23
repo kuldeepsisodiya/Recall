@@ -19,13 +19,13 @@ struct RootView: View {
             }
         }
         .tint(.recall)
-        .fileImporter(isPresented: $model.isChoosingFolder, allowedContentTypes: [.folder]) { result in
+        .fileImporter(isPresented: $model.isAddingBooks, allowedContentTypes: [.folder, .pdf]) { result in
             switch result {
-            case .success(let url): model.chooseFolder(url)
+            case .success(let url): model.add(url)
             case .failure(let error): model.problem = error.localizedDescription
             }
         }
-        .fileDialogMessage("Choose the folder that holds your textbooks")
+        .fileDialogMessage("Choose a PDF, or a folder that holds your books")
         .alert("Something Went Wrong", isPresented: Binding(get: { model.problem != nil }, set: { if !$0 { model.problem = nil } })) {
         } message: { Text(model.problem ?? "") }
     }
