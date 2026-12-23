@@ -13,7 +13,11 @@ case "stt" where arguments.count > 2:
 case "voice" where arguments.count > 2:
     try await SpeechLab.speak(engine: arguments[1], sentences: Array(arguments.dropFirst(2)))
 case "ask" where arguments.count > 2:
-    try await ProviderLab.ask(pdf: arguments[1], questions: Array(arguments.dropFirst(2)))
+    let flags = arguments.filter { $0.hasPrefix("--") }
+    let rest = arguments.dropFirst().filter { !$0.hasPrefix("--") }
+    try await ProviderLab.ask(pdf: rest[0], questions: Array(rest.dropFirst()),
+                              codex: flags.contains("--codex"),
+                              model: flags.first { $0.hasPrefix("--model=") }.map { String($0.dropFirst(8)) }, interrupted: flags.contains("--interrupted"))
 case "eval" where arguments.count == 3:
     try await LibraryLab.evaluate(pdf: arguments[1], questions: arguments[2])
 case "search" where arguments.count > 2:

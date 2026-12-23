@@ -62,22 +62,28 @@ enum ProviderLab {
 
     /// recall-lab ask <pdf> <questions...>: the app's search, prompt and tutor without the interface.
     /// Sends passages from the PDF to Claude.
-    static func ask(pdf: String, questions: [String]) async throws {
+    static func ask(pdf: String, questions: [String], codex: Bool, model: String?, interrupted: Bool) async throws {
         let index = try LibraryIndex(url: nil)
         try await index.add(URL(filePath: pdf))
-        let tutor = try await ClaudeCodeProvider().openSession(instructions: TutorPrompt.instructions)
+        let provider: any TutorProvider = codex ? CodexProvider(model: model) : ClaudeCodeProvider(model: model)
+        let tutor = try await provider.openSession(instructions: TutorPrompt.instructions)
+        var answer = ""
         try await Task.sleep(for: .seconds(3))
         for question in questions {
             let start = ContinuousClock.now
             let passages = try await index.search(question)
+            let unheard = interrupted && !answer.isEmpty ? String(answer.suffix(answer.count / 2)) : nil
+            answer = ""
             var splitter = SentenceSplitter()
             var firstText: Duration?
             var firstSentence: Duration?
-            for try await text in await tutor.send(TutorPrompt.message(question: question, passages: passages, unheard: nil)) {
+            for try await text in await tutor.send(TutorPrompt.message(question: question, passages: passages, unheard: unheard)) {
+                answer += text
                 if firstText == nil { firstText = .now - start }
                 if !splitter.append(text).isEmpty, firstSentence == nil { firstSentence = .now - start }
             }
             print("text", firstText ?? .zero, "| sentence", firstSentence ?? .zero, "|", passages.count, "passages |", question)
+            print("  ", answer.replacing("\n", with: " "))
         }
         await tutor.close()
     }
