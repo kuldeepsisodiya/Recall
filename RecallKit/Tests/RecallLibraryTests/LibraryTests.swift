@@ -1,0 +1,50 @@
+import CoreGraphics
+import CoreText
+import Foundation
+import Testing
+@testable import RecallLibrary
+
+@Suite struct LibraryTests {
+    @Test func chunksStayWithinTargetAndKeepAllText() {
+        let page = (1...80).map { "Sentence number \($0) explains sampling." }.joined(separator: " ")
+        let passages = PageChunker.passages(from: page)
+        #expect(passages.count > 2)
+        #expect(passages.allSatisfy { $0.count <= 900 })
+        for n in 1...80 { #expect(passages.contains { $0.contains("number \(n) ") }) }
+    }
+
+    @Test func repairsHyphenation() { #expect(PageChunker.normalize("quanti-\nzation noise") == "quantization noise") }
+
+    @Test func hinglishQuestionKeepsOnlyTechnicalTerms() {
+        #expect(QueryTerms.extract(from: "Nyquist rate kya hota hai aur aliasing kab hoti hai?") == ["nyquist", "rate", "aliasing"])
+    }
+
+    @Test func indexesAndFindsTheRightPage() async throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID()).pdf")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try makePDF(at: url, pages: [
+            "Aliasing occurs when a signal is sampled below the Nyquist rate and spectra overlap.",
+            "Delta modulation suffers from slope overload when the step size is too small.", "",
+        ])
+        let index = try LibraryIndex(url: nil)
+        let summary = try await index.add(url)
+        #expect(summary.pages == 3 && summary.pagesWithoutText == [2])
+        #expect(try await index.search("slope overload kab hota hai").first?.pageIndex == 1)
+        #expect(try await index.search("\" OR * NEAR(").isEmpty)
+        #expect(try await index.add(url).alreadyIndexed)
+    }
+
+    private func makePDF(at url: URL, pages: [String]) throws {
+        var box = CGRect(x: 0, y: 0, width: 900, height: 400)
+        let context = try #require(CGContext(url as CFURL, mediaBox: &box, nil))
+        for text in pages {
+            context.beginPDFPage(nil)
+            let font = CTFontCreateWithName("Helvetica" as CFString, 14, nil)
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.init(kCTFontAttributeName as String): font]))
+            context.textPosition = CGPoint(x: 20, y: 200)
+            CTLineDraw(line, context)
+            context.endPDFPage()
+        }
+        context.closePDF()
+    }
+}

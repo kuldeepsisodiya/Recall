@@ -1,12 +1,19 @@
 import Foundation
-import RecallCore
-import RecallProviders
 
 /// Validation tool for M0. Every command exercises real services.
 let arguments = Array(CommandLine.arguments.dropFirst())
 switch arguments.first {
 case "provider":
     try await ProviderLab.run(arguments.dropFirst().first ?? "claude")
+case "assets":
+    await SpeechLab.assets()
+case "stt" where arguments.count > 2:
+    let vocabulary = ProcessInfo.processInfo.environment["VOCAB"]?.split(separator: ",").map(String.init) ?? []
+    try await SpeechLab.transcribe(locale: arguments[1], files: Array(arguments.dropFirst(2)), vocabulary: vocabulary)
+case "voice" where arguments.count > 2:
+    try await SpeechLab.speak(engine: arguments[1], sentences: Array(arguments.dropFirst(2)))
+case "search" where arguments.count > 2:
+    try await LibraryLab.run(pdf: arguments[1], questions: Array(arguments.dropFirst(2)))
 default:
-    print("usage: recall-lab provider <claude|codex>")
+    print("usage: recall-lab provider <claude|codex> | assets | stt <locale> <files> | search <pdf> <questions>")
 }
