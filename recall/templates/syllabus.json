@@ -1,0 +1,7 @@
+{
+  "subject": "EXAMPLE101 Replace with the real code and name",
+  "source": "File name and page, or official web address, this was read from",
+  "units": [
+    {"name": "Unit 1", "topics": ["Topic exactly as printed in the syllabus", "Next topic"]}
+  ]
+}

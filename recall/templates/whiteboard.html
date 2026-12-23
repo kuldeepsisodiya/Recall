@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Whiteboard: RC charging</title>
+<style>
+  :root { color-scheme: light dark; --ink: light-dark(#1d2733, #e8edf2); --soft: light-dark(#6a7683, #9aa7b4);
+          --new: light-dark(#b3420e, #ffab70); --page: light-dark(#fbfbf9, #15191e); }
+  body { margin: 0 auto; max-width: 860px; padding: 24px; background: var(--page); color: var(--ink);
+         font: 18px/1.5 system-ui, sans-serif; }
+  h1 { font-size: 24px; margin: 0 0 12px; }
+  svg { width: 100%; height: auto; }
+  svg text { fill: var(--ink); font: 16px system-ui, sans-serif; }
+  svg path, svg line, svg rect { fill: none; stroke: var(--ink); stroke-width: 2.5; }
+  [data-step][hidden] { display: none; }
+  .now path, .now line, .now rect { stroke: var(--new); }
+  svg .now text { fill: var(--new); }
+  #caption { min-height: 3em; font-size: 20px; }
+  math { font-size: 1.25em; }
+  nav { display: flex; gap: 12px; align-items: center; }
+  button { font: inherit; padding: 8px 18px; }
+  footer { color: var(--soft); font-size: 15px; margin-top: 20px; }
+</style>
+<!-- EXAMPLE: replace the title, drawing, captions and source. Give each part data-step="n". -->
+<h1>How a capacitor charges</h1>
+<svg viewBox="0 0 800 360" role="img" aria-label="Capacitor voltage rising towards the supply voltage">
+  <g data-step="1"><line x1="80" y1="310" x2="740" y2="310"/><line x1="80" y1="310" x2="80" y2="30"/>
+    <text x="690" y="340">time t</text><text x="92" y="42">voltage</text></g>
+  <g data-step="2"><line x1="80" y1="80" x2="740" y2="80" stroke-dasharray="8 8"/><text x="640" y="70">supply V</text></g>
+  <g data-step="3"><path d="M80 310 L108 268 L136 234 L165 206 L193 183 L221 165 L249 149 L277 137 L306 126 L334 118 L362 111 L390 105 L418 101 L447 97 L475 94 L503 91 L531 89 L559 88 L588 86 L616 85 L644 84 L672 83 L700 83 L729 82"/></g>
+  <g data-step="4"><line x1="221" y1="310" x2="221" y2="165" stroke-dasharray="5 6"/><text x="196" y="336">t = RC</text><text x="232" y="190">63% of V</text></g>
+</svg>
+<div id="caption" aria-live="polite">
+  <p data-step="1">Plot capacitor voltage against time.</p>
+  <p data-step="2">It can never go above the supply voltage.</p>
+  <p data-step="3">It rises fast, then slows as the current falls:
+    <math><msub><mi>v</mi><mi>C</mi></msub><mo>=</mo><mi>V</mi><mo>(</mo><mn>1</mn><mo>−</mo><msup><mi>e</mi><mrow><mo>−</mo><mi>t</mi><mo>/</mo><mi>R</mi><mi>C</mi></mrow></msup><mo>)</mo></math></p>
+  <p data-step="4">After one time constant it reaches about 63%. What happens if R doubles?</p>
+</div>
+<nav><button id="back">Back</button><button id="next">Next</button><span id="count"></span></nav>
+<footer>Source: general knowledge example. Replace with the page cited.</footer>
+<script>
+  const parts = [...document.querySelectorAll('[data-step]')];
+  const last = Math.max(...parts.map(p => +p.dataset.step));
+  let step = 1;
+  function show() {
+    for (const part of parts) {
+      const n = +part.dataset.step;
+      part.hidden = part.closest('#caption') ? n !== step : false;
+      if (!part.closest('#caption')) part.style.display = n > step ? 'none' : '';
+      part.classList.toggle('now', n === step);
+    }
+    document.getElementById('count').textContent = step + ' of ' + last;
+    document.getElementById('back').disabled = step === 1;
+    document.getElementById('next').disabled = step === last;
+  }
+  document.getElementById('next').onclick = () => { step = Math.min(last, step + 1); show(); };
+  document.getElementById('back').onclick = () => { step = Math.max(1, step - 1); show(); };
+  addEventListener('keydown', e => { if (e.key === 'ArrowRight') next.click(); if (e.key === 'ArrowLeft') back.click(); });
+  show();
+</script>
+</html>
