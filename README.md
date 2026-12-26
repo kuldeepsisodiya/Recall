@@ -4,7 +4,7 @@ A native macOS voice tutor that teaches engineering students from their own text
 
 Ask a question aloud in English, Hindi or Hinglish. Recall finds the right pages in your PDFs, explains the answer in simple spoken words, and shows the page it came from. You can talk over it, ask follow-ups, and answer the questions it asks back.
 
-> **Early development.** The core conversation works, but there are rough edges and no ready-made download yet. You build it yourself with Xcode. See [PROGRESS.md](PROGRESS.md) for what is done and what isn't.
+> **Early development.** The core conversation works, but there are rough edges. See [PROGRESS.md](PROGRESS.md) for what is done and what isn't.
 
 ## What works today
 
@@ -17,12 +17,20 @@ Ask a question aloud in English, Hindi or Hinglish. Recall finds the right pages
 
 Not yet: scanned PDFs, syllabus import, assignments, past papers, flashcards and revision plans. These are in the [plan](PLAN.md).
 
+## Install
+
+1. Download the DMG from [Releases](https://github.com/kuldeepsisodiya/Recall/releases), open it, and drag Recall to Applications.
+2. Open Recall. macOS blocks it the first time, because this preview isn't notarised by Apple.
+3. Go to System Settings > Privacy & Security, scroll down, and click **Open Anyway** next to Recall. You only do this once.
+
+If you'd rather not bypass that check, build Recall yourself with the steps below.
+
 ## What you need
 
 - An Apple silicon Mac with macOS 26 or later
-- Xcode 26 or later (tested with 27.2)
 - [Claude Code](https://code.claude.com) or [Codex](https://github.com/openai/codex), installed and signed in
 - PDFs with selectable text
+- To build it yourself: Xcode 26 or later (tested with 27.2)
 
 ## Build and run
 

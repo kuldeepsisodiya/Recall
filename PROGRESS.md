@@ -44,6 +44,7 @@ None yet.
 | Word hints from the PDF for speech recognition | no change on 12 synthetic clips (6 clean, 6 noisy) | 2026-12-23 |
 | Misheard terms found by sound alone, `recall-lab heard` | 3 of 6 on new noisy clips; the tutor handles others from the book's word list | 2026-12-23 |
 | Misheard questions with Codex | clear sentences answered on the right term, unclear short ones get "Did you mean…?" (the guess can still be the wrong term) | 2026-12-23 |
+| Release app from the DMG | opens, listens, answers; quits cleanly at 8 moments and while speaking | 2026-12-26 |
 
 ## Decisions
 
@@ -55,6 +56,7 @@ See `ARCHITECTURE.md` and `recall-dev/references/`.
 
 ## Known bugs and limits
 
+- The DMG (`scripts/make-dmg.sh`) is signed ad hoc and not notarised, so macOS asks users to approve it once
 - Badly misheard short questions ("What is graduation?" for cavitation) get a question back, often naming the wrong term
 - The app can't download the natural voice yet; `scripts/fetch-voice.sh` does it from Terminal
 - Page links inside the text fail through accessibility; the source buttons below work

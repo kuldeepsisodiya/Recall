@@ -6,6 +6,7 @@ Native macOS voice tutor that teaches from the student's own textbooks. Read `PR
 - First time: `scripts/fetch-onnxruntime.sh`, then optionally `scripts/fetch-voice.sh` (380 MB)
 - Test: `cd RecallKit && swift build --build-tests && swift test --skip-build`
 - App: `xcodebuild -project Recall.xcodeproj -scheme Recall -configuration Debug -derivedDataPath build build`
+- Release: `scripts/make-dmg.sh` writes `build/Recall-<version>.dmg`
 - Engine checks: `RecallKit/.build/debug/recall-lab` (`provider`, `stt`, `voice`, `search`)
 - Test the app without touching the real library: `open --env RECALL_SUPPORT=<dir> --env RECALL_FOLDER=<pdf folder> build/Build/Products/Debug/Recall.app` (debug builds only)
 
