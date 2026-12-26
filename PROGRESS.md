@@ -56,7 +56,7 @@ See `ARCHITECTURE.md` and `recall-dev/references/`.
 ## Known bugs and limits
 
 - Badly misheard short questions ("What is graduation?" for cavitation) get a question back, often naming the wrong term
-- The app can't download the natural voice yet; it was copied into Application Support by hand
+- The app can't download the natural voice yet; `scripts/fetch-voice.sh` does it from Terminal
 - Page links inside the text fail through accessibility; the source buttons below work
 - Scanned pages aren't searchable (OCR is M2)
 - Codex still reports command tools, though its file system is read-only

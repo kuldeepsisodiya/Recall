@@ -11,7 +11,7 @@ A skill that teaches Claude Code and Codex how to build Recall, and lets either 
 - a short progress file, so work continues across sessions and agents
 - scripts to look up a milestone, build the app and run its tests
 
-Both agents share this one folder through links, so an edit here reaches both. The app's code is in a separate private repository, so building and testing need access to it.
+Both agents share this one folder through links, so an edit here reaches both. The app's code is at [kuldeepsisodiya/Recall](https://github.com/kuldeepsisodiya/Recall).
 
 Agents start at `SKILL.md`. This file is for people.
 

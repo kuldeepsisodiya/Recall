@@ -3,7 +3,7 @@
 Native macOS voice tutor that teaches from the student's own textbooks. Read `PROGRESS.md` first, then only what the task needs: `PLAN.md` (milestones), `ARCHITECTURE.md` (design and security), `SPEC.md` (requirements, once received).
 
 ## Commands
-- First time: `scripts/fetch-onnxruntime.sh`
+- First time: `scripts/fetch-onnxruntime.sh`, then optionally `scripts/fetch-voice.sh` (380 MB)
 - Test: `cd RecallKit && swift build --build-tests && swift test --skip-build`
 - App: `xcodebuild -project Recall.xcodeproj -scheme Recall -configuration Debug -derivedDataPath build build`
 - Engine checks: `RecallKit/.build/debug/recall-lab` (`provider`, `stt`, `voice`, `search`)
