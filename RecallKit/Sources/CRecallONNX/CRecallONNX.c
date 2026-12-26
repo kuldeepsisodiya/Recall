@@ -1,5 +1,6 @@
 #include "CRecallONNX.h"
 #include <onnxruntime_c_api.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -11,7 +12,31 @@ struct RecallONNXModel {
     OrtEnv *env;
     OrtSession *session;
     OrtMemoryInfo *memory;
+    RecallONNXModel *next;
 };
+
+// ONNX Runtime aborts during process exit if its environment is still alive, so open models are
+// released first. The lock lets a sentence that is being generated finish before that.
+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+static RecallONNXModel *openModels;
+static int exiting;
+
+static void release(RecallONNXModel *model) {
+    if (model->memory) model->api->ReleaseMemoryInfo(model->memory);
+    if (model->session) model->api->ReleaseSession(model->session);
+    if (model->env) model->api->ReleaseEnv(model->env);
+    model->memory = NULL;
+    model->session = NULL;
+    model->env = NULL;
+}
+
+/// Leaves the structs allocated: other threads may still hold them while the process ends.
+static void release_all_at_exit(void) {
+    pthread_mutex_lock(&lock);
+    exiting = 1;
+    for (RecallONNXModel *model = openModels; model; model = model->next) release(model);
+    pthread_mutex_unlock(&lock);
+}
 
 /// Records and releases a failed status. Returns 1 when there was one.
 static int failed(const OrtApi *api, OrtStatus *status, char *error, size_t size) {
@@ -21,7 +46,7 @@ static int failed(const OrtApi *api, OrtStatus *status, char *error, size_t size
     return 1;
 }
 
-RecallONNXModel *recall_onnx_open(const char *path, int threads, char *error, size_t size) {
+static RecallONNXModel *open_model(const char *path, int threads, char *error, size_t size) {
     // The pinned build has no telemetry; this keeps it off if the runtime is ever upgraded.
     setenv("ORT_DISABLE_TELEMETRY", "1", 1);
     const OrtApi *api = OrtGetApiBase()->GetApi(ORT_API_VERSION);
@@ -37,11 +62,25 @@ RecallONNXModel *recall_onnx_open(const char *path, int threads, char *error, si
         || failed(api, api->CreateSession(model->env, path, options, &model->session), error, size)
         || failed(api, api->CreateCpuMemoryInfo(OrtArenaAllocator, OrtMemTypeDefault, &model->memory), error, size);
     if (options) api->ReleaseSessionOptions(options);
-    if (bad) { recall_onnx_close(model); return NULL; }
+    if (bad) { release(model); free(model); return NULL; }
+    model->next = openModels;
+    openModels = model;
     return model;
 }
 
-int recall_onnx_run(RecallONNXModel *model, const RecallONNXInput *inputs, size_t inputCount,
+RecallONNXModel *recall_onnx_open(const char *path, int threads, char *error, size_t size) {
+    RecallONNXModel *model = NULL;
+    pthread_mutex_lock(&lock);
+    if (exiting) snprintf(error, size, "Recall is quitting");
+    else model = open_model(path, threads, error, size);
+    // Registered after the runtime has loaded, so it runs before the runtime's own cleanup.
+    static int registered;
+    if (model && !registered) registered = atexit(release_all_at_exit) == 0;
+    pthread_mutex_unlock(&lock);
+    return model;
+}
+
+static int run_model(RecallONNXModel *model, const RecallONNXInput *inputs, size_t inputCount,
                     const char *outputName, RecallONNXOutput *output, char *error, size_t size) {
     const OrtApi *api = model->api;
     memset(output, 0, sizeof(*output));
@@ -84,12 +123,26 @@ int recall_onnx_run(RecallONNXModel *model, const RecallONNXInput *inputs, size_
     return bad;
 }
 
+int recall_onnx_run(RecallONNXModel *model, const RecallONNXInput *inputs, size_t inputCount,
+                    const char *outputName, RecallONNXOutput *output, char *error, size_t size) {
+    int bad = 1;
+    memset(output, 0, sizeof(*output));
+    pthread_mutex_lock(&lock);
+    if (exiting) snprintf(error, size, "Recall is quitting");
+    else bad = run_model(model, inputs, inputCount, outputName, output, error, size);
+    pthread_mutex_unlock(&lock);
+    return bad;
+}
+
 void recall_onnx_free_output(RecallONNXOutput *output) { free(output->data); output->data = NULL; output->count = 0; }
 
 void recall_onnx_close(RecallONNXModel *model) {
     if (!model) return;
-    if (model->memory) model->api->ReleaseMemoryInfo(model->memory);
-    if (model->session) model->api->ReleaseSession(model->session);
-    if (model->env) model->api->ReleaseEnv(model->env);
+    pthread_mutex_lock(&lock);
+    for (RecallONNXModel **link = &openModels; *link; link = &(*link)->next) {
+        if (*link == model) { *link = model->next; break; }
+    }
+    release(model);
+    pthread_mutex_unlock(&lock);
     free(model);
 }
