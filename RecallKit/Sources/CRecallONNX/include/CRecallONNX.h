@@ -29,4 +29,6 @@ int recall_onnx_run(RecallONNXModel *_Nonnull model, const RecallONNXInput *_Non
                     const char *_Nonnull outputName, RecallONNXOutput *_Nonnull output, char *_Nonnull error, size_t errorSize);
 void recall_onnx_free_output(RecallONNXOutput *_Nonnull output);
 void recall_onnx_close(RecallONNXModel *_Nullable model);
+/// Call before the process exits. Waits for a load or run in progress; later calls fail safely.
+void recall_onnx_shutdown(void);
 #endif

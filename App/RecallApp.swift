@@ -1,7 +1,9 @@
+import RecallVoices
 import SwiftUI
 
 @main
 struct RecallApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var model = AppModel()
 
     var body: some Scene {
@@ -18,6 +20,10 @@ struct RecallApp: App {
             SettingsView().environment(model)
         }
     }
+}
+
+private final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationWillTerminate(_ notification: Notification) { SupertonicVoice.shutDown() }
 }
 
 private struct ConversationCommands: Commands {

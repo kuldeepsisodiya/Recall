@@ -31,10 +31,11 @@ static void release(RecallONNXModel *model) {
 }
 
 /// Leaves the structs allocated: other threads may still hold them while the process ends.
-static void release_all_at_exit(void) {
+void recall_onnx_shutdown(void) {
     pthread_mutex_lock(&lock);
     exiting = 1;
     for (RecallONNXModel *model = openModels; model; model = model->next) release(model);
+    openModels = NULL;
     pthread_mutex_unlock(&lock);
 }
 
@@ -73,9 +74,10 @@ RecallONNXModel *recall_onnx_open(const char *path, int threads, char *error, si
     pthread_mutex_lock(&lock);
     if (exiting) snprintf(error, size, "Recall is quitting");
     else model = open_model(path, threads, error, size);
-    // Registered after the runtime has loaded, so it runs before the runtime's own cleanup.
+    // For command-line tools. Registered after the runtime has loaded, so it runs before the runtime's own
+    // cleanup. It can't cover an exit during the first load, so the app calls shutdown itself.
     static int registered;
-    if (model && !registered) registered = atexit(release_all_at_exit) == 0;
+    if (model && !registered) registered = atexit(recall_onnx_shutdown) == 0;
     pthread_mutex_unlock(&lock);
     return model;
 }

@@ -1,3 +1,4 @@
+import CRecallONNX
 import Foundation
 import RecallAudio
 import RecallCore
@@ -29,6 +30,9 @@ public actor SupertonicVoice: VoiceEngine {
             FileManager.default.fileExists(atPath: folder.appending(path: $0).path)
         }
     }
+
+    /// Call when the app is quitting; exiting with a model open or loading crashes ONNX Runtime.
+    public static func shutDown() { recall_onnx_shutdown() }
 
     /// Loads the model ahead of the first sentence.
     public func warmUp() throws { _ = try loaded() }
